@@ -10,6 +10,15 @@ use services::oauth::OAuthMemory;
 
 #[tokio::main]
 async fn main() {
+    // Initialize tracing for structured logging
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_target(false)
+        .with_thread_ids(true)
+        .init();
+
+    tracing::info!("Media Hub starting...");
+
     let _ = dotenvy::dotenv();
     let db = Database::new().await.expect("Failed to initialize database");
     // Load credentials from environment if present and persist to DB

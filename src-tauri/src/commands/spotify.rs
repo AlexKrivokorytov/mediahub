@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 use crate::services::database::{Database, UserCredentials};
 use crate::services::oauth::{self, OAuthMemory};
+use crate::models::validators::{ValidateInput, SpotifyAuthCodeRequest};
+use crate::models::errors::AppError;
 
 const AUTH_URL: &str = "https://accounts.spotify.com/authorize";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
@@ -105,11 +107,23 @@ pub async fn spotify_complete_auth(
     db: State<'_, Database>,
     mem: State<'_, OAuthMemory>,
 ) -> Result<String, String> {
+    // ✅ Validate incoming OAuth code
+    let auth_code = SpotifyAuthCodeRequest { code };
+    auth_code.validate().map_err(|e| e.to_string())?;
+
+    tracing::info!(
+        event = "spotify_auth_complete_started",
+        code_len = auth_code.code.len()
+    );
+
     // Load stored client creds
     let creds = db
         .get_credentials("spotify_client")
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| {
+            tracing::error!("Failed to get spotify credentials: {}", e);
+            "Spotify client credentials not set".to_string()
+        })?
         .ok_or_else(|| "Spotify client credentials not set".to_string())?;
     let client_id = creds.access_token;
 
@@ -120,7 +134,7 @@ pub async fn spotify_complete_auth(
     // Exchange code for token
     let token_response = oauth::exchange_oauth_code(
         TOKEN_URL,
-        code,
+        auth_code.code,
         client_id,
         verifier,
         redirect_uri,
@@ -130,6 +144,7 @@ pub async fn spotify_complete_auth(
     // Store tokens in database
     oauth::store_tokens(&db, "spotify", token_response).await?;
 
+    tracing::info!(event = "spotify_auth_complete_success", service = "spotify");
     Ok("Spotify authenticated".into())
 }
 

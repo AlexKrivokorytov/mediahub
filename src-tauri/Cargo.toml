@@ -27,6 +27,11 @@ tauri-plugin-log = "2.7.1"
 serde_urlencoded = "0.7"
 dotenvy = "0.15"
 tauri-plugin-opener = "2"
+validator = { version = "0.16", features = ["derive"] }
+lazy_static = "1.4"
+regex = "1.10"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
