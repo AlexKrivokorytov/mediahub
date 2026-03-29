@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::services::database::{Database, UserCredentials};
 use crate::services::oauth::{self, OAuthMemory};
 use crate::services::logging::FunctionGuard;
+use crate::services::audit::AuditLog;
 use crate::models::validators::{ValidateInput, SpotifyAuthCodeRequest};
 use crate::models::errors::AppError;
 
@@ -111,9 +112,14 @@ pub async fn spotify_complete_auth(
     db: State<'_, Database>,
     mem: State<'_, OAuthMemory>,
 ) -> Result<String, String> {
+    let _guard = FunctionGuard::new("spotify_complete_auth");
+
     // ✅ Validate incoming OAuth code
     let auth_code = SpotifyAuthCodeRequest { code };
-    auth_code.validate().map_err(|e| e.to_string())?;
+    auth_code.validate().map_err(|e| {
+        AuditLog::auth_failure("spotify", "validation_failed").log();
+        e.to_string()
+    })?;
 
     tracing::info!(
         event = "spotify_auth_complete_started",
@@ -126,9 +132,13 @@ pub async fn spotify_complete_auth(
         .await
         .map_err(|e| {
             tracing::error!("Failed to get spotify credentials: {}", e);
+            AuditLog::auth_failure("spotify", "credentials_not_found").log();
             "Spotify client credentials not set".to_string()
         })?
-        .ok_or_else(|| "Spotify client credentials not set".to_string())?;
+        .ok_or_else(|| {
+            AuditLog::auth_failure("spotify", "credentials_not_found").log();
+            "Spotify client credentials not set".to_string()
+        })?;
     let client_id = creds.access_token;
 
     // Load verifier + redirect from memory
@@ -143,12 +153,18 @@ pub async fn spotify_complete_auth(
         verifier,
         redirect_uri,
     )
-    .await?;
+    .await
+    .map_err(|e| {
+        AuditLog::auth_failure("spotify", "token_exchange_failed").log();
+        e
+    })?;
 
     // Store tokens in database
     oauth::store_tokens(&db, "spotify", token_response).await?;
 
     tracing::info!(event = "spotify_auth_complete_success", service = "spotify");
+    AuditLog::auth_success("spotify").log();
+    
     Ok("Spotify authenticated".into())
 }
 

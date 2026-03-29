@@ -11,13 +11,27 @@ use services::oauth::OAuthMemory;
 #[tokio::main]
 async fn main() {
     // Initialize tracing for structured logging
+    use std::fs;
+    use tracing_subscriber::fmt::format::FmtSpan;
+
+    // Create logs directory if it doesn't exist
+    let _ = fs::create_dir("logs");
+
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .with_target(false)
         .with_thread_ids(true)
+        .with_span_events(FmtSpan::CLOSE)
+        .with_writer(
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("logs/app.log")
+                .expect("Failed to open log file")
+        )
         .init();
 
-    tracing::info!("Media Hub starting...");
+    tracing::info!(event = "app_startup", version = "0.1.0");
 
     let _ = dotenvy::dotenv();
     let db = Database::new().await.expect("Failed to initialize database");
