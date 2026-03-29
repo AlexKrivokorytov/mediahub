@@ -1,7 +1,7 @@
 ﻿use tauri::State;
 use serde::{Deserialize, Serialize};
 use crate::services::database::{Database, UserCredentials};
-use chrono::{Utc, Duration};
+use crate::services::oauth::{self, OAuthMemory};
 
 const AUTH_URL: &str = "https://accounts.spotify.com/authorize";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
@@ -13,11 +13,7 @@ pub struct SpotifyAuthRequest {
     pub redirect_uri: String,
 }
 
-#[derive(Default)]
-pub struct SpotifyAuthMemory {
-    pub code_verifier: std::sync::Mutex<Option<String>>, 
-    pub redirect_uri: std::sync::Mutex<Option<String>>, 
-}
+pub type SpotifyAuthMemory = OAuthMemory;
 
 fn build_auth_url(client_id: &str, redirect_uri: &str, state: &str, code_challenge: &str) -> String {
     let scope = [
@@ -44,38 +40,38 @@ fn build_auth_url(client_id: &str, redirect_uri: &str, state: &str, code_challen
 pub async fn spotify_authenticate(
     request: SpotifyAuthRequest,
     db: State<'_, Database>,
-    mem: State<'_, SpotifyAuthMemory>,
+    mem: State<'_, OAuthMemory>,
 ) -> Result<String, String> {
     // If no client id provided, try using backend-stored credentials
-    if request.client_id.trim().is_empty() {
-        let creds = db.get_credentials("spotify_client").await.map_err(|e| e.to_string())?
+    let client_id = if request.client_id.trim().is_empty() {
+        let creds = db
+            .get_credentials("spotify_client")
+            .await
+            .map_err(|e| e.to_string())?
             .ok_or_else(|| "Spotify client credentials not set on backend".to_string())?;
-        let client_id = creds.access_token;
-        let (pkce_challenge, pkce_verifier) = oauth2::PkceCodeChallenge::new_random_sha256();
-        let state = oauth2::CsrfToken::new_random();
-        *mem.code_verifier.lock().unwrap() = Some(pkce_verifier.secret().to_string());
-        *mem.redirect_uri.lock().unwrap() = Some(request.redirect_uri.clone());
-        return Ok(build_auth_url(&client_id, &request.redirect_uri, state.secret(), pkce_challenge.as_str()));
-    }
+        creds.access_token
+    } else {
+        // Save client credentials in DB (temporary, until token exchange completes)
+        db.save_credentials(UserCredentials {
+            service: "spotify_client".into(),
+            access_token: request.client_id.clone(),
+            refresh_token: Some(request.client_secret.clone()),
+            expires_at: None,
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        request.client_id
+    };
 
-    // Save client credentials in DB (temporary, until token exchange completes)
-    db.save_credentials(UserCredentials {
-        service: "spotify_client".into(),
-        access_token: request.client_id.clone(),
-        refresh_token: Some(request.client_secret.clone()),
-        expires_at: None,
-    }).await.map_err(|e| e.to_string())?;
+    // Generate PKCE challenge
+    let (pkce_challenge, pkce_verifier) = oauth::generate_pkce();
+    let state = oauth::generate_state();
 
-    // Prepare PKCE using a spec-compliant random verifier (43-128 chars)
-    let (pkce_challenge, pkce_verifier) = oauth2::PkceCodeChallenge::new_random_sha256();
-    let state = oauth2::CsrfToken::new_random();
-
-    // Persist verifier and redirect in memory
-    *mem.code_verifier.lock().unwrap() = Some(pkce_verifier.secret().to_string());
-    *mem.redirect_uri.lock().unwrap() = Some(request.redirect_uri.clone());
+    // Store verifier and redirect in memory
+    oauth::store_pkce_memory(&mem, pkce_verifier, request.redirect_uri.clone());
 
     // Return URL to open in browser
-    let url = build_auth_url(&request.client_id, &request.redirect_uri, state.secret(), pkce_challenge.as_str());
+    let url = build_auth_url(&client_id, &request.redirect_uri, &state, &pkce_challenge);
     Ok(url)
 }
 
@@ -83,162 +79,155 @@ pub async fn spotify_authenticate(
 #[tauri::command]
 pub async fn spotify_begin_auth(
     db: State<'_, Database>,
-    mem: State<'_, SpotifyAuthMemory>,
+    mem: State<'_, OAuthMemory>,
     redirect_uri: Option<String>,
 ) -> Result<String, String> {
-    let creds = db.get_credentials("spotify_client").await.map_err(|e| e.to_string())?
+    let creds = db
+        .get_credentials("spotify_client")
+        .await
+        .map_err(|e| e.to_string())?
         .ok_or_else(|| "Spotify client credentials not set on backend".to_string())?;
     let client_id = creds.access_token;
     let redirect = redirect_uri.unwrap_or_else(|| "http://127.0.0.1:3000".to_string());
 
-    let (pkce_challenge, pkce_verifier) = oauth2::PkceCodeChallenge::new_random_sha256();
-    let state = oauth2::CsrfToken::new_random();
-    *mem.code_verifier.lock().unwrap() = Some(pkce_verifier.secret().to_string());
-    *mem.redirect_uri.lock().unwrap() = Some(redirect.clone());
-    Ok(build_auth_url(&client_id, &redirect, state.secret(), pkce_challenge.as_str()))
-}
-
-#[derive(Serialize, Deserialize)]
-struct TokenResponse {
-    access_token: String,
-    token_type: String,
-    expires_in: i64,
-    refresh_token: Option<String>,
+    let (pkce_challenge, pkce_verifier) = oauth::generate_pkce();
+    let state = oauth::generate_state();
+    
+    oauth::store_pkce_memory(&mem, pkce_verifier, redirect.clone());
+    
+    let url = build_auth_url(&client_id, &redirect, &state, &pkce_challenge);
+    Ok(url)
 }
 
 #[tauri::command]
 pub async fn spotify_complete_auth(
     code: String,
     db: State<'_, Database>,
-    mem: State<'_, SpotifyAuthMemory>,
+    mem: State<'_, OAuthMemory>,
 ) -> Result<String, String> {
     // Load stored client creds
-    let creds = db.get_credentials("spotify_client").await.map_err(|e| e.to_string())?
+    let creds = db
+        .get_credentials("spotify_client")
+        .await
+        .map_err(|e| e.to_string())?
         .ok_or_else(|| "Spotify client credentials not set".to_string())?;
     let client_id = creds.access_token;
 
-    // Load verifier + redirect
-    let verifier = mem.code_verifier.lock().unwrap().clone().ok_or("Missing code verifier".to_string())?;
-    let redirect_uri = mem.redirect_uri.lock().unwrap().clone().ok_or("Missing redirect uri".to_string())?;
+    // Load verifier + redirect from memory
+    let verifier = oauth::consume_pkce_verifier(&mem)?;
+    let redirect_uri = oauth::consume_redirect_uri(&mem)?;
 
-    let client = reqwest::Client::new();
-    let params = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", redirect_uri.as_str()),
-        ("client_id", client_id.as_str()),
-        ("code_verifier", verifier.as_str()),
-    ];
+    // Exchange code for token
+    let token_response = oauth::exchange_oauth_code(
+        TOKEN_URL,
+        code,
+        client_id,
+        verifier,
+        redirect_uri,
+    )
+    .await?;
 
-    let resp = client
-        .post(TOKEN_URL)
-        .form(&params)
-        .send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("Spotify token exchange failed: {}", resp.status()));
-    }
-    let tr: TokenResponse = resp.json().await.map_err(|e| e.to_string())?;
-
-    let expires_at = Utc::now() + Duration::seconds(tr.expires_in);
-    db.save_credentials(UserCredentials {
-        service: "spotify".into(),
-        access_token: tr.access_token,
-        refresh_token: tr.refresh_token,
-        expires_at: Some(expires_at.timestamp()),
-    }).await.map_err(|e| e.to_string())?;
+    // Store tokens in database
+    oauth::store_tokens(&db, "spotify", token_response).await?;
 
     Ok("Spotify authenticated".into())
 }
 
-async fn refresh_access_token(db: &Database) -> Result<String, String> {
-    let token_row = db.get_credentials("spotify").await.map_err(|e| e.to_string())?
-        .ok_or_else(|| "Spotify not authenticated".to_string())?;
-    let refresh = token_row.refresh_token.ok_or_else(|| "No refresh token stored. Re-authenticate.".to_string())?;
-    let client_row = db.get_credentials("spotify_client").await.map_err(|e| e.to_string())?
-        .ok_or_else(|| "Missing client credentials. Save in Settings.".to_string())?;
-    let client_id = client_row.access_token;
-    let client_secret_opt = client_row.refresh_token;
-
-    let client = reqwest::Client::new();
-    let mut req = client.post(TOKEN_URL);
-    if let Some(secret) = &client_secret_opt {
-        req = req.basic_auth(&client_id, Some(secret));
-    }
-    let params = [
-        ("grant_type", "refresh_token"),
-        ("refresh_token", refresh.as_str()),
-        ("client_id", client_id.as_str()),
-    ];
-    let resp = req.form(&params).send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("Spotify refresh failed: {}", resp.status()));
-    }
-    let tr: TokenResponse = resp.json().await.map_err(|e| e.to_string())?;
-    let expires_at = Utc::now() + Duration::seconds(tr.expires_in);
-    db.save_credentials(UserCredentials {
-        service: "spotify".into(),
-        access_token: tr.access_token,
-        refresh_token: tr.refresh_token.or(Some(refresh)),
-        expires_at: Some(expires_at.timestamp()),
-    }).await.map_err(|e| e.to_string())?;
-    Ok(db.get_credentials("spotify").await.map_err(|e| e.to_string())?.unwrap().access_token)
-}
-
-async fn ensure_access_token(db: &Database) -> Result<String, String> {
-    if let Some(row) = db.get_credentials("spotify").await.map_err(|e| e.to_string())? {
-        if let Some(exp) = row.expires_at {
-            if Utc::now().timestamp() < exp - 60 { return Ok(row.access_token); }
-        }
-        return refresh_access_token(db).await;
-    }
-    Err("Spotify not authenticated".into())
+/// Helper to safely extract playlist names from Spotify API response
+fn extract_playlist_name(item: &serde_json::Value) -> Option<String> {
+    item.get("name")?.as_str().map(|s| s.to_string())
 }
 
 #[tauri::command]
 pub async fn spotify_get_playlists(db: State<'_, Database>) -> Result<Vec<String>, String> {
-    let token = ensure_access_token(&db).await?;
+    let client_id = db
+        .get_credentials("spotify_client")
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Spotify client not configured".to_string())?
+        .access_token;
+
+    let token = oauth::ensure_access_token(&db, "spotify", TOKEN_URL, client_id).await?;
     let client = reqwest::Client::new();
+    
     let resp = client
         .get("https://api.spotify.com/v1/me/playlists?limit=20")
         .bearer_auth(token)
-        .send().await.map_err(|e| e.to_string())?;
+        .send()
+        .await
+        .map_err(|e| format!("Spotify API error: {e}"))?;
+
     if !resp.status().is_success() {
-        if resp.status().as_u16() == 401 { return Err("Spotify unauthorized. Re-authenticate.".into()); }
-        return Err(format!("Spotify API error: {}", resp.status()));
+        if resp.status().as_u16() == 401 {
+            return Err("Spotify unauthorized. Re-authenticate.".into());
+        }
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        return Err(format!("Spotify API error: status={status}, body={body}"));
     }
+
     let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-    let mut names = Vec::new();
-    if let Some(items) = json.get("items").and_then(|v| v.as_array()) {
-        for it in items { if let Some(n) = it.get("name").and_then(|n| n.as_str()) { names.push(n.to_string()); } }
-    }
+    let names = json
+        .get("items")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&vec![])
+        .iter()
+        .filter_map(extract_playlist_name)
+        .collect();
     Ok(names)
+}
+
+/// Helper to safely extract track info from Spotify API response
+fn extract_track_info(item: &serde_json::Value) -> Option<String> {
+    let track = item.get("track")?;
+    let name = track.get("name")?.as_str().unwrap_or("Unknown");
+    let artists = track
+        .get("artists")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&vec![])
+        .iter()
+        .filter_map(|a| a.get("name").and_then(|n| n.as_str()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!("{} - {}", name, artists))
 }
 
 #[tauri::command]
 pub async fn spotify_get_tracks(db: State<'_, Database>) -> Result<Vec<String>, String> {
-    let token = ensure_access_token(&db).await?;
+    let client_id = db
+        .get_credentials("spotify_client")
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Spotify client not configured".to_string())?
+        .access_token;
+
+    let token = oauth::ensure_access_token(&db, "spotify", TOKEN_URL, client_id).await?;
     let client = reqwest::Client::new();
+    
     let resp = client
         .get("https://api.spotify.com/v1/me/tracks?limit=20")
         .bearer_auth(token)
-        .send().await.map_err(|e| e.to_string())?;
+        .send()
+        .await
+        .map_err(|e| format!("Spotify API error: {e}"))?;
+
     if !resp.status().is_success() {
-        if resp.status().as_u16() == 401 { return Err("Spotify unauthorized. Re-authenticate.".into()); }
-        return Err(format!("Spotify API error: {}", resp.status()));
-    }
-    let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-    let mut tracks = Vec::new();
-    if let Some(items) = json.get("items").and_then(|v| v.as_array()) {
-        for it in items {
-            if let Some(track) = it.get("track") {
-                let name = track.get("name").and_then(|v| v.as_str()).unwrap_or("Unknown");
-                let artists = track.get("artists").and_then(|v| v.as_array()).unwrap_or(&vec![]).iter()
-                    .filter_map(|a| a.get("name").and_then(|n| n.as_str()))
-                    .collect::<Vec<_>>().join(", ");
-                tracks.push(format!("{} - {}", name, artists));
-            }
+        if resp.status().as_u16() == 401 {
+            return Err("Spotify unauthorized. Re-authenticate.".into());
         }
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        return Err(format!("Spotify API error: status={status}, body={body}"));
     }
+
+    let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let tracks = json
+        .get("items")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&vec![])
+        .iter()
+        .filter_map(extract_track_info)
+        .collect();
     Ok(tracks)
 }
 

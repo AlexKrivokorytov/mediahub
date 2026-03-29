@@ -1,5 +1,5 @@
-pub mod auth;
 pub mod database;
+pub mod oauth;
 pub mod player;
 
 
