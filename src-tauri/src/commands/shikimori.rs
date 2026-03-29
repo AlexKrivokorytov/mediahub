@@ -1,6 +1,7 @@
 use crate::services::database::{Database, UserCredentials};
 use serde::{Deserialize, Serialize};
 use tauri::State;
+use crate::models::validators::{ValidateInput, ShikimoriAuthTokenRequest};
 
 #[derive(Serialize, Deserialize)]
 pub struct ShikimoriAuthRequest {
@@ -22,6 +23,17 @@ pub async fn shikimori_authenticate(
 	request: ShikimoriAuthRequest,
 	db: State<'_, Database>,
 ) -> Result<String, String> {
+	// ✅ Validate incoming token format
+	let token_req = ShikimoriAuthTokenRequest {
+		access_token: request.access_token.clone(),
+	};
+	token_req.validate().map_err(|e| e.to_string())?;
+
+	tracing::info!(
+		event = "shikimori_authenticate_started",
+		token_len = request.access_token.len()
+	);
+
 	let creds = UserCredentials {
 		service: "shikimori".to_string(),
 		access_token: request.access_token,
@@ -31,8 +43,12 @@ pub async fn shikimori_authenticate(
 
 	db.save_credentials(creds)
 		.await
-		.map_err(|e| e.to_string())?;
+		.map_err(|e| {
+			tracing::error!("Failed to save shikimori credentials: {}", e);
+			e.to_string()
+		})?;
 
+	tracing::info!(event = "shikimori_authenticate_success", service = "shikimori");
 	Ok("Shikimori connected successfully".to_string())
 }
 
