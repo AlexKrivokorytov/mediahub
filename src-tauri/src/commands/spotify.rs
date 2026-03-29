@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 use crate::services::database::{Database, UserCredentials};
 use crate::services::oauth::{self, OAuthMemory};
+use crate::services::logging::FunctionGuard;
 use crate::models::validators::{ValidateInput, SpotifyAuthCodeRequest};
 use crate::models::errors::AppError;
 
@@ -84,6 +85,9 @@ pub async fn spotify_begin_auth(
     mem: State<'_, OAuthMemory>,
     redirect_uri: Option<String>,
 ) -> Result<String, String> {
+    // ✅ Automatic entry/exit logging with RAII pattern
+    let _guard = FunctionGuard::new("spotify_begin_auth");
+
     let creds = db
         .get_credentials("spotify_client")
         .await
