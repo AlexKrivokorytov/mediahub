@@ -37,6 +37,7 @@ tauri-plugins/
 .idea/
 *.swp
 *.swo
+.github/
 
 # OS files
 .DS_Store

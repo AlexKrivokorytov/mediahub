@@ -1,5 +1,5 @@
 import React from 'react';
-import AnimeTracker from '../components/AnimeTracker';
+import AnimeTracker from "../components/features/anime/AnimeTracker";
 
 export default function AnimePage() {
   return (

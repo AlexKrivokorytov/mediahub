@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
-import { tauriService } from '../services/tauri';
+import { tauriService } from '../../../services/tauri';
 import { ListMusic, Music2, Play } from 'lucide-react';
 
 export default function MusicLibrary() {
   const [playlists, setPlaylists] = useState<string[]>([]);
   const [tracks, setTracks] = useState<string[]>([]);
-  const [scTracks, setScTracks] = useState<any[]>([]);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,13 +22,6 @@ export default function MusicLibrary() {
     finally { setLoading(null); }
   };
 
-  const loadSoundcloudTracks = async () => {
-    setLoading('sc'); setError(null);
-    try { setScTracks(await tauriService.soundcloudGetTracks()); }
-    catch (e: any) { setError(String(e)); }
-    finally { setLoading(null); }
-  };
-
   const play = async (t: string) => {
     try { await tauriService.playTrack(t); }
     catch (e) { console.error(e); }
@@ -41,7 +33,6 @@ export default function MusicLibrary() {
         <div className="flex gap-2 mb-3">
           <button className="btn" onClick={loadSpotifyPlaylists}><ListMusic size={16} className="mr-1" /> Playlists</button>
           <button className="btn" onClick={loadSpotifyTracks}><Music2 size={16} className="mr-1" /> Tracks</button>
-          <button className="btn" onClick={loadSoundcloudTracks}>SoundCloud</button>
         </div>
         {loading && <p className="muted">Loading {loading}...</p>}
         {error && <p className="text-red-500">{error}</p>}
@@ -74,17 +65,6 @@ export default function MusicLibrary() {
                 </li>
               ))}
             </ul>
-          </div>
-        </div>
-      )}
-
-      {scTracks.length > 0 && (
-        <div className="col-span-12">
-          <div className="card">
-            <h3 className="text-lg font-semibold mb-2">SoundCloud Tracks</h3>
-            <pre className="whitespace-pre-wrap">
-              {JSON.stringify(scTracks[0], null, 2)}
-            </pre>
           </div>
         </div>
       )}

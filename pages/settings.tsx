@@ -5,20 +5,19 @@ export default function SettingsPage() {
   const [spotifyClientId, setSpotifyClientId] = useState('');
   const [spotifyClientSecret, setSpotifyClientSecret] = useState('');
   const [spotifyAuthUrl, setSpotifyAuthUrl] = useState<string>('');
-  const [spotifyAuthCode, setSpotifyAuthCode] = useState<string>('');
-  const [soundcloudClientId, setSoundcloudClientId] = useState('');
-  const [shikimoriToken, setShikimoriToken] = useState('');
-  const [discordBotToken, setDiscordBotToken] = useState('');
+  const [spotifyAuthCode, setSpotifyAuthCode] = useState<string>("");
+  const [shikimoriToken, setShikimoriToken] = useState("");
   const [status, setStatus] = useState('');
-  const [cfg, setCfg] = useState<{ spotify_client: boolean; soundcloud: boolean; shikimori: boolean; discord: boolean } | null>(null);
+  const [cfg, setCfg] = useState<{
+    spotify_client: boolean;
+    shikimori: boolean;
+  } | null>(null);
 
   useEffect(() => {
     tauriService.getConfigStatus().then(setCfg).catch(() => setCfg(null));
     setSpotifyClientId(localStorage.getItem('spotify.client_id') || '');
-    setSpotifyClientSecret(localStorage.getItem('spotify.client_secret') || '');
-    setSoundcloudClientId(localStorage.getItem('soundcloud.client_id') || '');
-    setShikimoriToken(localStorage.getItem('shikimori.token') || '');
-    setDiscordBotToken(localStorage.getItem('discord.bot_token') || '');
+    setSpotifyClientSecret(localStorage.getItem("spotify.client_secret") || "");
+    setShikimoriToken(localStorage.getItem("shikimori.token") || "");
   }, []);
 
   const saveSpotify = async () => {
@@ -52,19 +51,6 @@ export default function SettingsPage() {
     }
   };
 
-  const saveSoundcloud = async () => {
-    try {
-      await tauriService.soundcloudAuthenticate({
-        client_id: soundcloudClientId,
-        redirect_uri: 'http://127.0.0.1:3000',
-      });
-      localStorage.setItem('soundcloud.client_id', soundcloudClientId);
-      setStatus('SoundCloud saved');
-    } catch (e: any) {
-      setStatus(`SoundCloud error: ${e}`);
-    }
-  };
-
   const saveShikimori = async () => {
     try {
       await tauriService.shikimoriAuthenticate({ access_token: shikimoriToken });
@@ -72,16 +58,6 @@ export default function SettingsPage() {
       setStatus('Shikimori saved');
     } catch (e: any) {
       setStatus(`Shikimori error: ${e}`);
-    }
-  };
-
-  const saveDiscord = async () => {
-    try {
-      await tauriService.discordAuthenticate({ bot_token: discordBotToken });
-      localStorage.setItem('discord.bot_token', discordBotToken);
-      setStatus('Discord saved');
-    } catch (e: any) {
-      setStatus(`Discord error: ${e}`);
     }
   };
 
@@ -102,21 +78,42 @@ export default function SettingsPage() {
             <div className="grid gap-3">
               {cfg?.spotify_client ? (
                 <>
-                  {field('Client ID', 'Configured on backend', setSpotifyClientId, 'text', true)}
-                  {field('Client Secret', 'Configured on backend', setSpotifyClientSecret, 'text', true)}
+                  {field(
+                    "Client ID",
+                    "Configured on backend",
+                    setSpotifyClientId,
+                    "text",
+                    true,
+                  )}
+                  {field(
+                    "Client Secret",
+                    "Configured on backend",
+                    setSpotifyClientSecret,
+                    "text",
+                    true,
+                  )}
                 </>
               ) : (
                 <>
-                  {field('Client ID', spotifyClientId, setSpotifyClientId)}
-                  {field('Client Secret', spotifyClientSecret, setSpotifyClientSecret, 'password')}
+                  {field("Client ID", spotifyClientId, setSpotifyClientId)}
+                  {field(
+                    "Client Secret",
+                    spotifyClientSecret,
+                    setSpotifyClientSecret,
+                    "password",
+                  )}
                 </>
               )}
               <div className="flex gap-2">
-                <button className="btn btn-primary" onClick={saveSpotify}>Save + Get Login URL</button>
+                <button className="btn btn-primary" onClick={saveSpotify}>
+                  Save + Get Login URL
+                </button>
                 {spotifyAuthUrl && (
                   <button
                     className="btn"
-                    onClick={() => { window.location.href = spotifyAuthUrl; }}
+                    onClick={() => {
+                      window.location.href = spotifyAuthUrl;
+                    }}
                     title="Opens inside the app to auto-complete auth"
                   >
                     Open Spotify Login
@@ -125,13 +122,37 @@ export default function SettingsPage() {
               </div>
               {spotifyAuthUrl && (
                 <div className="grid gap-2">
-                  <label className="muted text-xs">Paste "code" from redirect URI</label>
-                  <input className="input" placeholder="Authorization code" value={spotifyAuthCode} onChange={(e) => setSpotifyAuthCode(e.target.value)} />
-                  <div><button className="btn btn-primary" onClick={completeSpotify}>Complete Spotify Auth</button></div>
-                  <div className="muted text-xs" style={{wordBreak:'break-all'}}>
+                  <label className="muted text-xs">
+                    Paste "code" from redirect URI
+                  </label>
+                  <input
+                    className="input"
+                    placeholder="Authorization code"
+                    value={spotifyAuthCode}
+                    onChange={(e) => setSpotifyAuthCode(e.target.value)}
+                  />
+                  <div>
+                    <button
+                      className="btn btn-primary"
+                      onClick={completeSpotify}
+                    >
+                      Complete Spotify Auth
+                    </button>
+                  </div>
+                  <div
+                    className="muted text-xs"
+                    style={{ wordBreak: "break-all" }}
+                  >
                     If the button does not open, open this URL manually:
                     <div>
-                      <a className="btn" href={spotifyAuthUrl} target="_blank" rel="noreferrer">Open in browser</a>
+                      <a
+                        className="btn"
+                        href={spotifyAuthUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open in browser
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -142,30 +163,27 @@ export default function SettingsPage() {
 
         <div className="col-span-12 md:col-span-6">
           <div className="card">
-            <h3 className="text-lg font-semibold mb-2">SoundCloud</h3>
-            <div className="grid gap-3">
-              {cfg?.soundcloud ? field('Client ID', 'Configured on backend', setSoundcloudClientId, 'text', true) : field('Client ID', soundcloudClientId, setSoundcloudClientId)}
-              <div><button className="btn btn-primary" onClick={saveSoundcloud}>Save SoundCloud</button></div>
-            </div>
-          </div>
-        </div>
-
-        <div className="col-span-12 md:col-span-6">
-          <div className="card">
             <h3 className="text-lg font-semibold mb-2">Shikimori</h3>
             <div className="grid gap-3">
-              {cfg?.shikimori ? field('Access Token', 'Configured on backend', setShikimoriToken, 'text', true) : field('Access Token', shikimoriToken, setShikimoriToken, 'password')}
-              <div><button className="btn btn-primary" onClick={saveShikimori}>Save Shikimori</button></div>
-            </div>
-          </div>
-        </div>
-
-        <div className="col-span-12 md:col-span-6">
-          <div className="card">
-            <h3 className="text-lg font-semibold mb-2">Discord</h3>
-            <div className="grid gap-3">
-              {cfg?.discord ? field('Bot Token', 'Configured on backend', setDiscordBotToken, 'text', true) : field('Bot Token', discordBotToken, setDiscordBotToken, 'password')}
-              <div><button className="btn btn-primary" onClick={saveDiscord}>Save Discord</button></div>
+              {cfg?.shikimori
+                ? field(
+                    "Access Token",
+                    "Configured on backend",
+                    setShikimoriToken,
+                    "text",
+                    true,
+                  )
+                : field(
+                    "Access Token",
+                    shikimoriToken,
+                    setShikimoriToken,
+                    "password",
+                  )}
+              <div>
+                <button className="btn btn-primary" onClick={saveShikimori}>
+                  Save Shikimori
+                </button>
+              </div>
             </div>
           </div>
         </div>

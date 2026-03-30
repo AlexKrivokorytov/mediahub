@@ -1,5 +1,5 @@
 import React from 'react';
-import MusicLibrary from '../components/MusicLibrary';
+import MusicLibrary from "../components/features/music/MusicLibrary";
 
 export default function MusicPage() {
   return (

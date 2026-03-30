@@ -1,12 +1,53 @@
 use serde::{Deserialize, Serialize};
+use parking_lot::Mutex;
+use chrono::{Utc, Duration, DateTime};
 use crate::services::database::{Database, UserCredentials};
-use chrono::{Utc, Duration};
 
-/// PKCE state storage for OAuth flows
-#[derive(Default)]
+/// Temporary OAuth state with TTL (5 minutes)
+/// 
+/// Used for PKCE challenge/verifier and CSRF state tokens.
+/// Automatically expires after 5 minutes to prevent memory leaks.
+#[derive(Debug, Clone)]
+struct OAuthStateEntry<T> {
+    value: T,
+    expires_at: DateTime<Utc>,
+}
+
+impl<T> OAuthStateEntry<T> {
+    fn new(value: T) -> Self {
+        OAuthStateEntry {
+            value,
+            expires_at: Utc::now() + Duration::minutes(5),
+        }
+    }
+
+    fn is_expired(&self) -> bool {
+        Utc::now() > self.expires_at
+    }
+}
+
+/// PKCE state storage for OAuth flows with TTL and memory safety
+/// 
+/// Uses parking_lot::Mutex (no poison risk) instead of std::sync::Mutex.
+/// All stored values automatically expire after 5 minutes.
 pub struct OAuthMemory {
-    pub code_verifier: std::sync::Mutex<Option<String>>,
-    pub redirect_uri: std::sync::Mutex<Option<String>>,
+    code_verifier: Mutex<Option<OAuthStateEntry<String>>>,
+    redirect_uri: Mutex<Option<OAuthStateEntry<String>>>,
+}
+
+impl OAuthMemory {
+    pub fn new() -> Self {
+        OAuthMemory {
+            code_verifier: Mutex::new(None),
+            redirect_uri: Mutex::new(None),
+        }
+    }
+}
+
+impl Default for OAuthMemory {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Standard token response from OAuth providers
@@ -32,32 +73,59 @@ pub fn generate_state() -> String {
     oauth2::CsrfToken::new_random().secret().to_string()
 }
 
-/// Helper to store PKCE verifier and redirect URI in memory
+/// Helper to store PKCE verifier and redirect URI in memory with TTL
+/// 
+/// Both values will be automatically invalidated after 5 minutes.
 pub fn store_pkce_memory(
     mem: &OAuthMemory,
     verifier: String,
     redirect_uri: String,
 ) {
-    *mem.code_verifier.lock().unwrap() = Some(verifier);
-    *mem.redirect_uri.lock().unwrap() = Some(redirect_uri);
+    let mut code_verifier_lock = mem.code_verifier.lock();
+    *code_verifier_lock = Some(OAuthStateEntry::new(verifier));
+    
+    let mut redirect_uri_lock = mem.redirect_uri.lock();
+    *redirect_uri_lock = Some(OAuthStateEntry::new(redirect_uri));
+    
+    tracing::debug!("PKCE state stored (TTL: 5 minutes)");
 }
 
 /// Helper to retrieve and clear PKCE verifier from memory
+/// 
+/// Returns error if verifier is missing or expired.
 pub fn consume_pkce_verifier(mem: &OAuthMemory) -> Result<String, String> {
-    mem.code_verifier
-        .lock()
-        .unwrap()
-        .take()
-        .ok_or_else(|| "Missing code verifier".to_string())
+    let mut code_verifier_lock = mem.code_verifier.lock();
+    
+    match code_verifier_lock.take() {
+        Some(entry) if !entry.is_expired() => Ok(entry.value),
+        Some(_) => {
+            tracing::warn!("PKCE verifier expired");
+            Err("PKCE verifier expired (5 minute TTL exceeded)".to_string())
+        }
+        None => {
+            tracing::warn!("PKCE verifier missing");
+            Err("Missing PKCE verifier".to_string())
+        }
+    }
 }
 
 /// Helper to retrieve and clear redirect URI from memory
+/// 
+/// Returns error if redirect URI is missing or expired.
 pub fn consume_redirect_uri(mem: &OAuthMemory) -> Result<String, String> {
-    mem.redirect_uri
-        .lock()
-        .unwrap()
-        .take()
-        .ok_or_else(|| "Missing redirect uri".to_string())
+    let mut redirect_uri_lock = mem.redirect_uri.lock();
+    
+    match redirect_uri_lock.take() {
+        Some(entry) if !entry.is_expired() => Ok(entry.value),
+        Some(_) => {
+            tracing::warn!("Redirect URI expired");
+            Err("Redirect URI expired (5 minute TTL exceeded)".to_string())
+        }
+        None => {
+            tracing::warn!("Redirect URI missing");
+            Err("Missing redirect URI".to_string())
+        }
+    }
 }
 
 /// Exchange OAuth code for access token using PKCE
@@ -87,6 +155,7 @@ pub async fn exchange_oauth_code(
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
+        tracing::error!(status = %status, "Token exchange failed");
         return Err(format!("Token exchange failed: status={status}, body={body}"));
     }
 
@@ -102,6 +171,8 @@ pub async fn store_tokens(
     token_response: TokenResponse,
 ) -> Result<(), String> {
     let expires_at = Utc::now() + Duration::seconds(token_response.expires_in);
+    tracing::debug!(service = %service, expires_at = %expires_at, "Storing credentials");
+    
     db.save_credentials(UserCredentials {
         service: service.into(),
         access_token: token_response.access_token,
@@ -146,6 +217,7 @@ pub async fn refresh_token(
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
+        tracing::error!(status = %status, service = %service, "Token refresh failed");
         return Err(format!("Token refresh failed: status={status}, body={body}"));
     }
 
@@ -174,10 +246,12 @@ pub async fn ensure_access_token(
         if let Some(exp) = row.expires_at {
             // Use token if it expires more than 60 seconds from now
             if Utc::now().timestamp() < exp - 60 {
+                tracing::debug!(service = %service, "Using cached access token");
                 return Ok(row.access_token);
             }
         }
         // Token expired or expiring soon, refresh it
+        tracing::info!(service = %service, "Token expired or expiring soon, refreshing");
         return refresh_token(db, service, token_url, client_id).await;
     }
 

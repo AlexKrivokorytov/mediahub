@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { tauriService, AnimeEntry } from '../services/tauri';
+import { tauriService, AnimeEntry } from '../../../services/tauri';
 import { List } from 'lucide-react';
 
 export default function AnimeTracker() {

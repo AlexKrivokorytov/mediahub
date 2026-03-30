@@ -8,7 +8,6 @@ export default function Nav() {
     { href: '/', label: 'Home' },
     { href: '/music', label: 'Music' },
     { href: '/anime', label: 'Anime' },
-    { href: '/discord', label: 'Discord' },
     { href: '/settings', label: 'Settings' },
   ];
   return (

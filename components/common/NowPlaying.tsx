@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { tauriService } from '../services/tauri';
+import { tauriService } from '../../services/tauri';
 import { Play, Pause, Volume2 } from 'lucide-react';
 
 export default function NowPlaying() {
@@ -40,7 +40,7 @@ export default function NowPlaying() {
       <div className="flex items-stretch gap-2">
         <input
           className="input"
-          placeholder="Enter track URL (Spotify/SoundCloud)"
+          placeholder="Enter Spotify track URL"
           value={trackUrl}
           onChange={(e) => setTrackUrl(e.target.value)}
         />

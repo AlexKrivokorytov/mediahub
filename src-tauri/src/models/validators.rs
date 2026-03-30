@@ -29,9 +29,6 @@ lazy_static! {
     /// OAuth code: 127 chars, alphanumeric + dash/underscore/dot/tilde/plus/slash
     static ref OAUTH_CODE_RE: Regex = Regex::new(r"^[a-zA-Z0-9\-._~+/A-Za-z0-9]+=*$").unwrap();
 
-    /// Discord channel ID: 17-20 digit snowflake
-    static ref DISCORD_CHANNEL_RE: Regex = Regex::new(r"^\d{17,20}$").unwrap();
-
     /// Shikimori API token: Bearer token format
     static ref BEARER_TOKEN_RE: Regex = Regex::new(r"^[a-zA-Z0-9_\-\.]+$").unwrap();
 
