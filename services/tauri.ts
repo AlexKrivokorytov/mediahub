@@ -28,6 +28,35 @@ export type ConfigStatus = {
   shikimori: boolean;
 };
 
+// YouTube music types
+export type YoutubeVideo = {
+  id: string;
+  title: string;
+  channel: string;
+  duration_sec?: number | null;
+  thumbnail_url?: string | null;
+};
+
+export type YoutubeSearchResult = {
+  videos: YoutubeVideo[];
+  next_page_token?: string | null;
+};
+
+export type SearchYoutubeRequest = {
+  query: string;
+  max_results?: number;
+};
+
+export type PlayYoutubeTrackRequest = {
+  video_id: string;
+};
+
+export type PlayYoutubeTrackResponse = {
+  video_id: string;
+  title: string;
+  status: string;
+};
+
 // ============================================================================
 // IPC Helper
 // ============================================================================
@@ -54,6 +83,10 @@ export const tauriService = {
   // Shikimori integration (anime tracking)
   shikimoriAuthenticate: (req: ShikimoriAuthRequest) => call<string>('shikimori_authenticate', { request: req }),
   shikimoriGetAnimeList: () => call<AnimeEntry[]>('shikimori_get_anime_list'),
+
+  // YouTube music search
+  searchYoutube: (req: SearchYoutubeRequest) => call<YoutubeSearchResult>('search_youtube', { request: req }),
+  playYoutubeTrack: (req: PlayYoutubeTrackRequest) => call<PlayYoutubeTrackResponse>('play_youtube_track', { request: req }),
 
   // Audio player
   playTrack: (track_url: string) => call<string>('play_track', { track_url }),

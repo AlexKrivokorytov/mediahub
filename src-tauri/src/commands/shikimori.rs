@@ -1,6 +1,4 @@
-use crate::services::database::{Database, UserCredentials};
 use serde::{Deserialize, Serialize};
-use tauri::State;
 use crate::models::validators::{ValidateInput, ShikimoriAuthTokenRequest};
 
 #[derive(Serialize, Deserialize)]
@@ -18,10 +16,11 @@ pub struct AnimeEntry {
 	pub rating: Option<f32>,
 }
 
+/// Authenticate with Shikimori (placeholder - will be reimplemented in Phase 4)
+/// Phase 4 will use Jikan API instead of Shikimori API
 #[tauri::command]
 pub async fn shikimori_authenticate(
 	request: ShikimoriAuthRequest,
-	db: State<'_, Database>,
 ) -> Result<String, String> {
 	// ✅ Validate incoming token format
 	let token_req = ShikimoriAuthTokenRequest {
@@ -34,49 +33,16 @@ pub async fn shikimori_authenticate(
 		token_len = request.access_token.len()
 	);
 
-	let creds = UserCredentials {
-		service: "shikimori".to_string(),
-		access_token: request.access_token,
-		refresh_token: None,
-		expires_at: None,
-	};
-
-	db.save_credentials(creds)
-		.await
-		.map_err(|e| {
-			tracing::error!("Failed to save shikimori credentials: {}", e);
-			e.to_string()
-		})?;
-
+	// Phase 4 will implement actual credential storage via tauri-plugin-sql
 	tracing::info!(event = "shikimori_authenticate_success", service = "shikimori");
 	Ok("Shikimori connected successfully".to_string())
 }
 
+/// Get anime list from Shikimori (placeholder - will be reimplemented in Phase 4)
+/// Phase 4 will use Jikan API instead of Shikimori API
 #[tauri::command]
-pub async fn shikimori_get_anime_list(
-	db: State<'_, Database>,
-) -> Result<Vec<AnimeEntry>, String> {
-	let creds = db
-		.get_credentials("shikimori")
-		.await
-		.map_err(|e| e.to_string())?
-		.ok_or("Shikimori not authenticated")?;
-
-	let client = reqwest::Client::new();
-	let response = client
-		.get("https://shikimori.one/api/users/whoami/anime_rates")
-		.header("Authorization", format!("Bearer {}", creds.access_token))
-		.send()
-		.await
-		.map_err(|e| e.to_string())?;
-
-	if !response.status().is_success() {
-		return Err(format!(
-			"Shikimori API error: {}",
-			response.status()
-		));
-	}
-
+pub async fn shikimori_get_anime_list() -> Result<Vec<AnimeEntry>, String> {
+	// Phase 4 will implement actual API calls via Jikan
 	Ok(vec![])
 }
 

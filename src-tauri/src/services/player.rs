@@ -35,7 +35,7 @@ pub fn start_audio_engine() -> PlayerHandle {
             Err(e) => { eprintln!("[audio] Output stream error: {}", e); return; }
         };
         let mut sink: Option<Sink> = None;
-        let mut volume: f32 = 0.5;
+        let mut volume: f32; // Will be set before use
         while let Ok(cmd) = rx.recv() {
             match cmd {
                 PlayerCmd::PlayUrl(url, vol) => {

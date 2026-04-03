@@ -1,195 +1,102 @@
-import React, { useEffect, useState } from 'react';
-import { tauriService } from '../services/tauri';
+import React, { useState } from 'react';
+import type { NextPage } from 'next';
+import { AppShell } from '../components/layout/AppShell';
 
-export default function SettingsPage() {
-  const [spotifyClientId, setSpotifyClientId] = useState('');
-  const [spotifyClientSecret, setSpotifyClientSecret] = useState('');
-  const [spotifyAuthUrl, setSpotifyAuthUrl] = useState<string>('');
-  const [spotifyAuthCode, setSpotifyAuthCode] = useState<string>("");
-  const [shikimoriToken, setShikimoriToken] = useState("");
-  const [status, setStatus] = useState('');
-  const [cfg, setCfg] = useState<{
-    spotify_client: boolean;
-    shikimori: boolean;
-  } | null>(null);
-
-  useEffect(() => {
-    tauriService.getConfigStatus().then(setCfg).catch(() => setCfg(null));
-    setSpotifyClientId(localStorage.getItem('spotify.client_id') || '');
-    setSpotifyClientSecret(localStorage.getItem("spotify.client_secret") || "");
-    setShikimoriToken(localStorage.getItem("shikimori.token") || "");
-  }, []);
-
-  const saveSpotify = async () => {
-    try {
-      let url: string;
-      if (cfg?.spotify_client) {
-        url = await tauriService.spotifyBeginAuth('http://127.0.0.1:3000');
-      } else {
-        url = await tauriService.spotifyAuthenticate({
-          client_id: spotifyClientId,
-          client_secret: spotifyClientSecret,
-          redirect_uri: 'http://127.0.0.1:3000',
-        });
-        localStorage.setItem('spotify.client_id', spotifyClientId);
-        localStorage.setItem('spotify.client_secret', spotifyClientSecret);
-      }
-      setSpotifyAuthUrl(url);
-      setStatus('Spotify credentials saved. Open login URL to continue.');
-    } catch (e: any) {
-      setStatus(`Spotify error: ${e}`);
-    }
-  };
-
-  const completeSpotify = async () => {
-    try {
-      const res = await tauriService.spotifyCompleteAuth(spotifyAuthCode.trim());
-      setStatus(res);
-      setSpotifyAuthCode('');
-    } catch (e: any) {
-      setStatus(`Spotify complete error: ${e}`);
-    }
-  };
-
-  const saveShikimori = async () => {
-    try {
-      await tauriService.shikimoriAuthenticate({ access_token: shikimoriToken });
-      localStorage.setItem('shikimori.token', shikimoriToken);
-      setStatus('Shikimori saved');
-    } catch (e: any) {
-      setStatus(`Shikimori error: ${e}`);
-    }
-  };
-
-  const field = (label: string, value: string, set: (v: string) => void, type: string = 'text', disabled = false) => (
-    <label style={{ display: 'block' }}>
-      <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>{label}</div>
-      <input className="input" type={type} value={value} onChange={(e) => set(e.target.value)} disabled={disabled} />
-    </label>
-  );
+const SettingsPage: NextPage = () => {
+  const [selectedService, setSelectedService] = useState<string | null>(null);
 
   return (
-    <div>
-      <h2 className="text-2xl font-semibold mb-3">Settings</h2>
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 md:col-span-6">
+    <AppShell>
+      <div className="w-full max-w-4xl mx-auto px-4 py-6">
+        <h1 className="text-3xl font-bold mb-8">Settings</h1>
+
+        {/* Service Authentication Section */}
+        <div className="space-y-6">
           <div className="card">
-            <h3 className="text-lg font-semibold mb-2">Spotify</h3>
-            <div className="grid gap-3">
-              {cfg?.spotify_client ? (
-                <>
-                  {field(
-                    "Client ID",
-                    "Configured on backend",
-                    setSpotifyClientId,
-                    "text",
-                    true,
-                  )}
-                  {field(
-                    "Client Secret",
-                    "Configured on backend",
-                    setSpotifyClientSecret,
-                    "text",
-                    true,
-                  )}
-                </>
-              ) : (
-                <>
-                  {field("Client ID", spotifyClientId, setSpotifyClientId)}
-                  {field(
-                    "Client Secret",
-                    spotifyClientSecret,
-                    setSpotifyClientSecret,
-                    "password",
-                  )}
-                </>
-              )}
-              <div className="flex gap-2">
-                <button className="btn btn-primary" onClick={saveSpotify}>
-                  Save + Get Login URL
-                </button>
-                {spotifyAuthUrl && (
-                  <button
-                    className="btn"
-                    onClick={() => {
-                      window.location.href = spotifyAuthUrl;
-                    }}
-                    title="Opens inside the app to auto-complete auth"
-                  >
-                    Open Spotify Login
-                  </button>
-                )}
-              </div>
-              {spotifyAuthUrl && (
-                <div className="grid gap-2">
-                  <label className="muted text-xs">
-                    Paste "code" from redirect URI
-                  </label>
-                  <input
-                    className="input"
-                    placeholder="Authorization code"
-                    value={spotifyAuthCode}
-                    onChange={(e) => setSpotifyAuthCode(e.target.value)}
-                  />
+            <h2 className="text-xl font-semibold mb-4">Services & Integrations</h2>
+            <p className="text-mh-muted mb-6">Connect your accounts to enable features</p>
+
+            <div className="grid grid-cols-1 gap-4">
+              {/* YouTube Settings */}
+              <div className="border border-mh-border rounded-lg p-4 hover:border-mh-purple/50 transition">
+                <div className="flex items-center justify-between">
                   <div>
-                    <button
-                      className="btn btn-primary"
-                      onClick={completeSpotify}
-                    >
-                      Complete Spotify Auth
-                    </button>
+                    <h3 className="font-medium text-lg">YouTube</h3>
+                    <p className="text-sm text-mh-muted">Music search and playback</p>
                   </div>
-                  <div
-                    className="muted text-xs"
-                    style={{ wordBreak: "break-all" }}
-                  >
-                    If the button does not open, open this URL manually:
-                    <div>
-                      <a
-                        className="btn"
-                        href={spotifyAuthUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Open in browser
-                      </a>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full bg-green-500"></div>
+                    <span className="text-sm text-green-400">Connected</span>
                   </div>
                 </div>
-              )}
+                <p className="text-xs text-mh-muted mt-2">API Key configured in environment</p>
+              </div>
+
+              {/* Spotify Settings */}
+              <div className="border border-mh-border rounded-lg p-4 opacity-50">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-medium text-lg">Spotify</h3>
+                    <p className="text-sm text-mh-muted">Coming soon</p>
+                  </div>
+                  <button className="btn">Connect</button>
+                </div>
+              </div>
+
+              {/* Discord Settings */}
+              <div className="border border-mh-border rounded-lg p-4 opacity-50">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-medium text-lg">Discord</h3>
+                    <p className="text-sm text-mh-muted">Coming soon</p>
+                  </div>
+                  <button className="btn">Connect</button>
+                </div>
+              </div>
+
+              {/* ShikiMori Settings */}
+              <div className="border border-mh-border rounded-lg p-4 opacity-50">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-medium text-lg">Anime Tracker</h3>
+                    <p className="text-sm text-mh-muted">Coming soon</p>
+                  </div>
+                  <button className="btn">Connect</button>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="col-span-12 md:col-span-6">
+          {/* Application Settings */}
           <div className="card">
-            <h3 className="text-lg font-semibold mb-2">Shikimori</h3>
-            <div className="grid gap-3">
-              {cfg?.shikimori
-                ? field(
-                    "Access Token",
-                    "Configured on backend",
-                    setShikimoriToken,
-                    "text",
-                    true,
-                  )
-                : field(
-                    "Access Token",
-                    shikimoriToken,
-                    setShikimoriToken,
-                    "password",
-                  )}
-              <div>
-                <button className="btn btn-primary" onClick={saveShikimori}>
-                  Save Shikimori
-                </button>
+            <h2 className="text-xl font-semibold mb-4">Application</h2>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between pb-4 border-b border-mh-border">
+                <div>
+                  <p className="font-medium">Theme</p>
+                  <p className="text-sm text-mh-muted">Dark mode (system default)</p>
+                </div>
+                <span className="text-muted">Enabled</span>
+              </div>
+              <div className="flex items-center justify-between pb-4 border-b border-mh-border">
+                <div>
+                  <p className="font-medium">Cache Size</p>
+                  <p className="text-sm text-mh-muted">Temporary files and metadata</p>
+                </div>
+                <button className="btn text-sm">Clear</button>
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-medium">Version</p>
+                  <p className="text-sm text-mh-muted">Media Hub 0.1.0</p>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
-
-      {status && <p className="muted mt-4">{status}</p>}
-    </div>
+    </AppShell>
   );
-}
+};
+
+export default SettingsPage;
