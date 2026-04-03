@@ -3,7 +3,6 @@ use crate::models::youtube::{SearchYoutubeRequest, YoutubeSearchResult, YoutubeV
 use crate::services::player::PlayerHandle;
 use tauri::State;
 use std::process::Command;
-use std::io::Read;
 use std::fs;
 
 /// Search YouTube for videos matching a query

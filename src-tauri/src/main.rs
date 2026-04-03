@@ -4,17 +4,14 @@ mod commands;
 mod services;
 mod models;
 
-use services::player::{start_audio_engine, PlayerHandle};
-use services::oauth::OAuthMemory;
 use services::database::get_migrations;
+use services::player::{start_audio_engine, PlayerHandle};
 
 #[tokio::main]
 async fn main() {
-    // Initialize tracing for structured logging
     use std::fs;
     use tracing_subscriber::fmt::format::FmtSpan;
 
-    // Create logs directory if it doesn't exist
     let _ = fs::create_dir("logs");
 
     tracing_subscriber::fmt()
@@ -33,19 +30,18 @@ async fn main() {
 
     tracing::info!(event = "app_startup", version = "0.1.0");
 
-    // Ensure yt-dlp is on PATH for Windows
     #[cfg(target_os = "windows")]
     {
         use std::env;
-        if env::var("OS").map(|o| o == "Windows_NT").unwrap_or(false) 
-            || cfg!(target_os = "windows") 
+        if env::var("OS").map(|o| o == "Windows_NT").unwrap_or(false)
+            || cfg!(target_os = "windows")
         {
             let home = env::var("USERPROFILE").unwrap_or_else(|_| ".".to_string());
             let python_scripts = format!(
                 "{}\\AppData\\Local\\Python\\pythoncore-3.14-64\\Scripts",
                 home
             );
-            
+
             let current_path = env::var("PATH").unwrap_or_default();
             if !current_path.contains(&python_scripts) {
                 env::set_var("PATH", format!("{};{}", python_scripts, current_path));
@@ -56,17 +52,15 @@ async fn main() {
         }
     }
 
-    // Load .env from multiple possible locations to handle different working directory scenarios
-    // When tauri dev runs, the working directory might be src-tauri or the workspace root
     use std::path::Path;
-    
+
     let env_paths = [
-        "../.env",           // src-tauri/ -> workspace root
-        "../../.env",        // src-tauri/src/ -> ... (unlikely)
-        "../../../.env",     // src-tauri/target/... -> workspace root
-        ".env",              // already in workspace root
+        "../.env",
+        "../../.env",
+        "../../../.env",
+        ".env",
     ];
-    
+
     for path_str in &env_paths {
         if Path::new(path_str).exists() {
             match dotenvy::from_filename(path_str) {
@@ -80,8 +74,7 @@ async fn main() {
             }
         }
     }
-    
-    // Verify required env vars are available
+
     if let Ok(key) = std::env::var("YOUTUBE_API_KEY") {
         if !key.is_empty() {
             tracing::info!(event = "env_var_loaded", key = "YOUTUBE_API_KEY", len = key.len());
@@ -91,9 +84,8 @@ async fn main() {
     } else {
         tracing::warn!(event = "env_var_missing", key = "YOUTUBE_API_KEY");
     }
-    
+
     let player: PlayerHandle = start_audio_engine();
-    let oauth_mem = OAuthMemory::default();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(
@@ -102,7 +94,6 @@ async fn main() {
                 .build()
         )
         .manage(player)
-        .manage(oauth_mem)
         .invoke_handler(tauri::generate_handler![
             commands::config::get_config_status,
             commands::shikimori::shikimori_authenticate,

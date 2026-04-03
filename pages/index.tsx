@@ -7,7 +7,7 @@ export default function Home() {
       <div className="col-span-12">
         <h1 className="text-2xl font-semibold mb-2">Welcome</h1>
         <p className="muted">
-          Manage and play media from Spotify, and track anime via Shikimori.
+          Search YouTube music, play audio, and keep anime tools in one desktop app.
         </p>
       </div>
       <div className="col-span-12">

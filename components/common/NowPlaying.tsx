@@ -40,7 +40,7 @@ export default function NowPlaying() {
       <div className="flex items-stretch gap-2">
         <input
           className="input"
-          placeholder="Enter Spotify track URL"
+          placeholder="Enter a direct audio URL"
           value={trackUrl}
           onChange={(e) => setTrackUrl(e.target.value)}
         />

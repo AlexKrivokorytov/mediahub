@@ -1,14 +1,11 @@
-########################################
-# Media Hub (Next.js + Tauri + Rust)  #
-########################################
-
 # Node / Next.js
 node_modules/
 .next/
-dist/
 out/
+dist/
 .turbo/
 .vercel/
+coverage/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -16,7 +13,7 @@ pnpm-debug.log*
 *.tsbuildinfo
 .eslintcache
 
-# Env files (app + backend)
+# Environment files
 .env
 .env.local
 .env.development.local
@@ -25,26 +22,26 @@ pnpm-debug.log*
 src-tauri/.env
 src-tauri/.env.*
 
-# Tauri / Rust build artifacts
+# Rust / Tauri build outputs
 target/
-src-tauri/target/
 target2/
-tauri-plugins/
+src-tauri/target/
+src-tauri/target2/
 
+# Runtime artifacts
+logs/
+src-tauri/logs/
+media_hub.db*
+src-tauri/media_hub.db*
+*.log
 
-# IDE / Editors
-.vscode/
+# IDE / editor files
 .idea/
 *.swp
 *.swo
-.github/
 
 # OS files
 .DS_Store
 Thumbs.db
 ehthumbs.db
 Desktop.ini
-
-# Logs
-*.log
-logs/

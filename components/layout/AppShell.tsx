@@ -14,7 +14,7 @@ export function AppShell({ children }: Props) {
               <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-br from-mh-purple to-mh-orange text-black"><Headphones size={16} /></span>
               Media Hub
             </div>
-            <div className="muted text-xs">Cross‑platform desktop player</div>
+            <div className="muted text-xs">Cross-platform desktop media app</div>
           </div>
           <Nav />
         </header>
