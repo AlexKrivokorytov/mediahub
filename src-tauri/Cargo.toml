@@ -10,7 +10,7 @@ authors = ["Alex Kr"]
 icon = ["icons/icon.ico"]
 
 [dependencies]
-tauri = { version = "2.10.0", features = [] }
+tauri = { version = "2.10.3", features = [] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1.43", features = ["full"] }
@@ -23,10 +23,10 @@ anyhow = "1.0"
 async-trait = "0.1"
 thiserror = "2.0.17"
 sqlx = { version = "0.8", features = ["runtime-tokio-native-tls", "postgres"] }
-tauri-plugin-log = "2.7.1"
+tauri-plugin-log = "2.8.0"
 serde_urlencoded = "0.7"
 dotenvy = "0.15"
-tauri-plugin-opener = "2"
+tauri-plugin-opener = "2.5.3"
 validator = { version = "0.16", features = ["derive"] }
 lazy_static = "1.4"
 regex = "1.10"
