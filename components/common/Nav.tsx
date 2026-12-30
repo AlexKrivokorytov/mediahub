@@ -5,9 +5,7 @@ import { useRouter } from 'next/router';
 export default function Nav() {
   const { pathname } = useRouter();
   const items = [
-    { href: '/', label: 'Home' },
-    { href: '/music', label: 'Music' },
-    { href: '/anime', label: 'Anime' },
+    { href: '/', label: 'Music' },
     { href: '/settings', label: 'Settings' },
   ];
   return (

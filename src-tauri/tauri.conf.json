@@ -1,6 +1,6 @@
 {
   "productName": "Media Hub",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.media.mediahub",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -9,11 +9,12 @@
     "devUrl": "http://localhost:3000"
   },
   "bundle": {
-    "icon": ["icons/icon.ico"]
+    "active": true,
+    "icon": ["icons/icon.png", "icons/icon.ico"]
   },
   "app": {
     "security": {
-      "capabilities": ["opener", "main-capability"]
+      "csp": "default-src 'self'; img-src 'self' https://i.ytimg.com; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"
     },
     "windows": [
       {
@@ -21,9 +22,7 @@
         "title": "Media Hub",
         "width": 1200,
         "height": 800,
-        "resizable": true,
-        "fullscreen": false,
-        "visible": true
+        "resizable": true
       }
     ]
   }

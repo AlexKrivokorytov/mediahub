@@ -1,71 +1,36 @@
-﻿# Media Hub
+# Media Hub
 
-Media Hub is a Tauri desktop app with a Next.js frontend and a Rust backend. The current project scope is YouTube music search/playback, a lightweight audio player, and an anime section with Shikimori-oriented scaffolding.
+Desktop music player built with Tauri: search YouTube, play the audio, or play any direct audio link. No API keys and no account.
 
-## Current Features
+![Screenshot](docs/screenshot.png)
 
-- Search YouTube videos from the desktop app.
-- Extract and play YouTube audio with `yt-dlp`.
-- Play direct audio URLs through the built-in player.
-- Show integration status for YouTube and Shikimori in Settings.
-- Open the anime page and trigger the current placeholder Shikimori list flow.
+## Features
+
+- YouTube search and audio playback through `yt-dlp`
+- Direct audio links (MP3, WAV, FLAC, OGG)
+- Player bar with pause, resume and volume that stays while you switch pages
+- Settings page that checks the required tools
 
 ## Stack
 
-- Tauri 2
-- Rust
-- Next.js 16
-- React 19
-- TypeScript
-- Tailwind CSS
+**App:** Tauri 2, Rust, rodio
+**UI:** Next.js (static export), React 19, TypeScript, Tailwind CSS
 
-## Requirements
+Network and audio work run off the UI thread. Video ids are validated before they reach the command line, and the window has a strict Content Security Policy.
 
-- Node.js and npm
-- Rust and Cargo
-- Python
-- `yt-dlp` available on PATH
+## Run
 
-## Environment
-
-Create a local `.env` based on `.env.example`.
-
-Required:
-
-- `YOUTUBE_API_KEY`
-
-Optional:
-
-- `SHIKIMORI_TOKEN`
-
-## Development
+Requirements: Node.js 20+, Rust, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), and `yt-dlp` plus `ffmpeg` on PATH.
 
 ```bash
-npm install
-npm run app
+npm ci
+npm run app      # development
+npm run bundle   # installer
 ```
 
-Useful commands:
+## Checks
 
 ```bash
-npm run dev
-npm run build
-npm run bundle
-.\node_modules\.bin\tsc.cmd --noEmit
-cargo check --manifest-path src-tauri/Cargo.toml
+npm run typecheck && npm run build
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
-
-## Project Notes
-
-- `setup-path.js` helps the Windows dev flow find `yt-dlp`.
-- Runtime logs are written under `logs/` or `src-tauri/logs/` depending on the working directory.
-- Local build artifacts, databases, and TypeScript build info are ignored by `.gitignore`.
-
-## Repository Layout
-
-- `pages/`: Next.js routes
-- `components/`: UI building blocks
-- `services/tauri.ts`: typed frontend IPC bridge
-- `src-tauri/src/commands/`: Tauri commands
-- `src-tauri/src/services/`: backend runtime services
-- `src-tauri/src/models/`: backend request and response models
